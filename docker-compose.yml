@@ -1,0 +1,69 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: zt_nginx_gateway
+    ports:
+      - "8443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    networks:
+      - edge_net
+      - app_net
+    depends_on:
+      - employee-app
+      - admin-app
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: zt_keycloak_iam
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    networks:
+      - edge_net
+      - app_net
+
+  employee-app:
+    build: ./apps
+    container_name: zt_employee_app
+    environment:
+      APP_NAME: "Employee Portal"
+      APP_PATH: "/employee"
+      REQUIRED_ROLE: "employee"
+    networks:
+      - app_net
+
+  admin-app:
+    build: ./apps
+    container_name: zt_admin_app
+    environment:
+      APP_NAME: "Admin & Finance Panel"
+      APP_PATH: "/admin"
+      REQUIRED_ROLE: "admin"
+    networks:
+      - app_net
+      - db_net
+
+  enterprise-db:
+    image: postgres:16-alpine
+    container_name: zt_enterprise_db
+    environment:
+      POSTGRES_USER: ztadmin
+      POSTGRES_PASSWORD: supersecretpassword
+      POSTGRES_DB: enterprise_data
+    networks:
+      - db_net
+
+networks:
+  edge_net:
+    driver: bridge
+  app_net:
+    driver: bridge
+    internal: true
+  db_net:
+    driver: bridge
+    internal: true

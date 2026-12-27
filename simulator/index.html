@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Zero Trust Enterprise Security Simulator</title>
+<style>
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #121216; color: #f4f5f7; margin: 0; padding: 24px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #d22630; padding-bottom: 14px; margin-bottom: 24px; }
+  .header h1 { margin: 0; font-size: 22px; }
+  .badge { background: #d22630; color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .card { background: #1c1d24; border: 1px solid #2e303c; border-radius: 10px; padding: 18px; }
+  .card h2 { margin-top: 0; font-size: 16px; color: #fff; border-bottom: 1px solid #2e303c; padding-bottom: 8px; }
+  label { display: block; font-size: 13px; color: #b4b9c5; margin: 10px 0 4px; }
+  select, input { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #3c3f4e; background: #121216; color: #fff; box-sizing: border-box; }
+  button { width: 100%; margin-top: 10px; padding: 10px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: #d22630; color: #fff; }
+  .btn-secondary { background: #2e303c; color: #fff; }
+  .btn-attack { background: #4a181d; color: #ff9aa2; border: 1px solid #d22630; text-align: left; }
+  .btn-attack:hover { background: #d22630; color: #fff; }
+  .zone { background: #14151a; border: 1px solid #2e303c; border-radius: 6px; padding: 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  #log { background: #0b0c0f; border: 1px solid #2e303c; border-radius: 6px; padding: 12px; height: 220px; overflow-y: auto; font-family: monospace; font-size: 12px; line-height: 1.5; margin-top: 20px; }
+  .log-ok { color: #4ade80; }
+  .log-err { color: #f87171; }
+  .log-info { color: #93c5fd; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Zero Trust Enterprise Security Simulator</h1>
+      <div style="font-size:12px;color:#9aa0ae;margin-top:4px;">Minor Project – 2 | Adheena Antony (Group E) | Naviotech Solution Pvt. Ltd.</div>
+    </div>
+    <span class="badge">NEVER TRUST, ALWAYS VERIFY</span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Keycloak IAM & MFA Login</h2>
+      <label>Select Identity Role</label>
+      <select id="roleSelect">
+        <option value="guest">External / Guest (Unauthenticated)</option>
+        <option value="employee">Standard Employee (employee)</option>
+        <option value="admin">IT Administrator (admin)</option>
+      </select>
+      <label>TOTP MFA Code (Valid: 482910)</label>
+      <input id="mfaInput" type="text" placeholder="Enter 6-digit MFA code" />
+      <button class="btn-secondary" onclick="document.getElementById('mfaInput').value='482910'">Auto-Fill Valid MFA</button>
+      <button class="btn-primary" onclick="authenticate()">Verify Identity & Issue JWT</button>
+      <div id="sessionStatus" style="margin-top:12px;font-size:13px;color:#9aa0ae;">Active Session: None (Guest)</div>
+    </div>
+
+    <div class="card">
+      <h2>2. Micro-Segmented Network Zones</h2>
+      <div class="zone">
+        <div><b>Public Portal</b><br><small style="color:#8b92a1">edge_net (HTTPS)</small></div>
+        <button class="btn-secondary" style="width:auto;margin:0;padding:6px 12px;" onclick="accessZone('public')">Access</button>
+      </div>
+      <div class="zone">
+        <div><b>Employee Portal</b><br><small style="color:#8b92a1">app_net (Requires employee)</small></div>
+        <button class="btn-secondary" style="width:auto;margin:0;padding:6px 12px;" onclick="accessZone('employee')">Access</button>
+      </div>
+      <div class="zone">
+        <div><b>Admin & Finance Panel</b><br><small style="color:#8b92a1">app_net (Requires admin)</small></div>
+        <button class="btn-secondary" style="width:auto;margin:0;padding:6px 12px;" onclick="accessZone('admin')">Access</button>
+      </div>
+      <div class="zone">
+        <div><b>Enterprise Database</b><br><small style="color:#8b92a1">db_net (Isolated PostgreSQL)</small></div>
+        <button class="btn-secondary" style="width:auto;margin:0;padding:6px 12px;" onclick="accessZone('db')">Access</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Threat Simulations</h2>
+      <button class="btn-attack" onclick="runAttack('T-01')">T-01: External Direct Bypass (Skip Nginx)</button>
+      <button class="btn-attack" onclick="runAttack('T-02')">T-02: Stolen Password Without MFA</button>
+      <button class="btn-attack" onclick="runAttack('T-03')">T-03: Insider Privilege Escalation (/admin)</button>
+      <button class="btn-attack" onclick="runAttack('T-04')">T-04: Lateral Movement (Employee → DB)</button>
+    </div>
+  </div>
+
+  <div id="log"><div class="log-info">[SYSTEM] Zero Trust Policy Enforcement Point initialized. Waiting for verification...</div></div>
+
+<script>
+  let currentUser = { role: 'guest', mfa: false };
+
+  function addLog(msg, cls) {
+    const log = document.getElementById('log');
+    const ts = new Date().toLocaleTimeString();
+    log.innerHTML += `<div class="${cls}">[${ts}] ${msg}</div>`;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function authenticate() {
+    const role = document.getElementById('roleSelect').value;
+    const mfa = document.getElementById('mfaInput').value.trim();
+    if (role === 'guest') {
+      currentUser = { role: 'guest', mfa: false };
+      document.getElementById('sessionStatus').innerText = 'Active Session: Guest (Unauthenticated)';
+      addLog('[IAM] Session reset to Guest. Zero implicit trust granted.', 'log-info');
+      return;
+    }
+    if (mfa !== '482910') {
+      currentUser = { role: 'guest', mfa: false };
+      document.getElementById('sessionStatus').innerText = 'Active Session: DENIED (MFA Failed)';
+      addLog(`[IAM BLOCKED] Login failed for role "${role}": Invalid or missing TOTP MFA code.`, 'log-err');
+      return;
+    }
+    currentUser = { role, mfa: true };
+    document.getElementById('sessionStatus').innerText = `Verified JWT: role=${role} | MFA=PASS`;
+    addLog(`[IAM ALLOW] Identity verified via TOTP MFA. Issued signed JWT with role="${role}".`, 'log-ok');
+  }
+
+  function accessZone(zone) {
+    if (zone === 'public') {
+      addLog('[ALLOW] Public Portal accessed over HTTPS (TLS 1.3).', 'log-ok');
+    } else if (zone === 'employee') {
+      if (currentUser.mfa && (currentUser.role === 'employee' || currentUser.role === 'admin')) {
+        addLog(`[ALLOW] Employee Portal granted to verified "${currentUser.role}" via app_net.`, 'log-ok');
+      } else {
+        addLog('[DENY 401] Employee Portal blocked. Valid IAM session + MFA required.', 'log-err');
+      }
+    } else if (zone === 'admin') {
+      if (currentUser.mfa && currentUser.role === 'admin') {
+        addLog('[ALLOW] Admin Panel granted to verified "admin" via app_net.', 'log-ok');
+      } else {
+        addLog(`[DENY 403] RBAC Violation: Role "${currentUser.role}" cannot access /admin.`, 'log-err');
+      }
+    } else if (zone === 'db') {
+      if (currentUser.mfa && currentUser.role === 'admin') {
+        addLog('[ALLOW] Enterprise DB reached via authorized Admin Panel bridge (db_net).', 'log-ok');
+      } else {
+        addLog('[BLOCKED] Micro-Segmentation: No network route from current context to db_net:5432.', 'log-err');
+      }
+    }
+  }
+
+  function runAttack(id) {
+    if (id === 'T-01') {
+      addLog('[T-01 BLOCKED] External attacker tried direct IP/port connection to app_net:5000. Connection refused by internal Docker bridge.', 'log-err');
+    } else if (id === 'T-02') {
+      addLog('[T-02 BLOCKED] Attacker submitted valid employee password without TOTP token. Keycloak IAM terminated session.', 'log-err');
+    } else if (id === 'T-03') {
+      addLog('[T-03 BLOCKED] Insider (role="employee") requested /admin. PEP returned HTTP 403 Forbidden (RBAC enforced).', 'log-err');
+    } else if (id === 'T-04') {
+      addLog('[T-04 BLOCKED] Lateral movement probe from zt_employee_app to enterprise-db:5432 failed: Host unreachable (db_net isolated).', 'log-err');
+    }
+  }
+</script>
+</body>
+</html>
