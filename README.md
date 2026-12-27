@@ -2,7 +2,6 @@
 **Minor Project – 2 | Cyber Security Internship | Naviotech Solution Pvt. Ltd.**
 
 - **Author:** Adheena Antony (Group E)
-- **Group Members:** Saloni Mehta, Dave Tulsi M, Samarth Ajay Ganjekar, Adheena Antony
 - **Submission Date:** December 2026
 
 ---
